@@ -149,39 +149,31 @@ src="https://www.facebook.com/tr?id=1748007336658987&ev=PageView&noscript=1"/></
 (function () {
   'use strict';
 
-  /* ---------- Settings ---------- */
-  var APK_FILE   = 'mahadevapk.apk';   // APK ka naam (index.html ke saath same folder me)
-  var MIN_DELAY  = 1000;                // page load ke 1 second ke andar click count nahi hoga
-  var STORE_KEY  = 'shree_bajar_clicked';
+  /* Download seedha button ke <a href download> link se hota hai.
+     Neeche ke saare checks sirf Pixel "Lead" count ke liye hain. */
+  var MIN_DELAY = 1000;
+  var STORE_KEY = 'shree_bajar_clicked';
 
-  /* ---------- Tracking (Meta Pixel Lead yahin se fire hota hai) ----------
-     Ye function SIRF ek valid click par, sirf ek baar chalega.
-     Example: fbq('track','Lead');  ya  gtag('event','apk_click');            */
   function countClick() {
-    if (typeof fbq === 'function') { fbq('track', 'Lead'); }   // Meta Pixel: Lead event
-    // gtag('event', 'apk_click');
+    if (typeof fbq === 'function') { fbq('track', 'Lead'); }
   }
 
   var btn  = document.getElementById('dl');
   var note = document.getElementById('note');
   var loadedAt = Date.now();
   var lastPointerDown = 0;
-  var humanSignals = 0;      // asli touch / mouse / scroll / key ke signals
+  var humanSignals = 0;
   var counted = false;
 
-  /* ---------- Bot / headless detection ---------- */
   function looksLikeBot() {
     var ua = navigator.userAgent || '';
     if (navigator.webdriver) return true;
-    if (/HeadlessChrome|PhantomJS|Puppeteer|Playwright|Selenium|bot|crawl|spider|slurp|facebookexternalhit|Lighthouse|curl|python-requests/i.test(ua)) return true;
+    if (/HeadlessChrome|PhantomJS|Puppeteer|Playwright|Selenium|Googlebot|bingbot|crawl|spider|slurp|facebookexternalhit|Lighthouse|curl|python-requests/i.test(ua)) return true;
     if (window.callPhantom || window._phantom || window.__nightmare) return true;
-    if (!navigator.languages || navigator.languages.length === 0) return true;
-    if (window.outerWidth === 0 && window.outerHeight === 0) return true;
     return false;
   }
   var isBot = looksLikeBot();
 
-  /* ---------- Real human interaction signals ---------- */
   function signal(e) { if (e.isTrusted) humanSignals++; }
   ['touchstart', 'touchmove', 'mousemove', 'scroll', 'keydown', 'wheel'].forEach(function (t) {
     window.addEventListener(t, signal, { passive: true });
@@ -190,55 +182,33 @@ src="https://www.facebook.com/tr?id=1748007336658987&ev=PageView&noscript=1"/></
     if (e.isTrusted) { lastPointerDown = Date.now(); humanSignals++; }
   }, { passive: true });
 
-  /* ---------- One click per visitor (storage + cookie + memory) ---------- */
   function alreadyCounted() {
     if (counted) return true;
     try { if (localStorage.getItem(STORE_KEY)) return true; } catch (e) {}
-    try { if (sessionStorage.getItem(STORE_KEY)) return true; } catch (e) {}
-    if (document.cookie.indexOf(STORE_KEY + '=1') !== -1) return true;
-    return false;
+    return document.cookie.indexOf(STORE_KEY + '=1') !== -1;
   }
   function markCounted() {
     counted = true;
-    try { localStorage.setItem(STORE_KEY, String(Date.now())); } catch (e) {}
-    try { sessionStorage.setItem(STORE_KEY, '1'); } catch (e) {}
+    try { localStorage.setItem(STORE_KEY, '1'); } catch (e) {}
     document.cookie = STORE_KEY + '=1; max-age=31536000; path=/; SameSite=Lax';
   }
 
-  /* ---------- Download ---------- */
-  function startDownload() {
-    var a = document.createElement('a');
-    a.href = APK_FILE;
-    a.download = APK_FILE;
-    a.rel = 'nofollow';
-    a.style.display = 'none';
-    document.body.appendChild(a);
-    a.click();
-    setTimeout(function () { a.remove(); }, 1000);
+  /* Facebook / Instagram ke andar wala browser APK download block karta hai */
+  var inApp = /FBAN|FBAV|FB_IAB|Instagram/i.test(navigator.userAgent || '');
+  if (inApp) {
+    note.textContent = 'Download न हो तो ऊपर ⋮ menu से “Open in Chrome” करें';
   }
 
   btn.addEventListener('click', function (e) {
-    e.preventDefault();
+    // yahan preventDefault nahi hai, isliye download hamesha chalega
+    if (!inApp) note.textContent = 'डाउनलोड शुरू हो रहा है… · Download starting…';
+
+    if (!e.isTrusted || isBot) return;
     var now = Date.now();
-
-    // 1) Programmatic / fake click (script se bheja hua)
-    if (!e.isTrusted) return;
-
-    // 2) Bot / headless browser
-    if (isBot) return;
-
-    // 3) Page khulne ke 1 second ke andar ka click: na download, na count
     if (now - loadedAt < MIN_DELAY) return;
-
-    // 4) Click se pehle asli touch/mouse press nahi hua (auto-click)
     var byKeyboard = e.detail === 0 && humanSignals > 0;
     if (!byKeyboard && (now - lastPointerDown > 3000 || humanSignals === 0)) return;
 
-    // Valid human click -> download
-    startDownload();
-    note.textContent = 'डाउनलोड शुरू हो गया है… · Download started…';
-
-    // 5) Count sirf ek baar per visitor
     if (!alreadyCounted()) {
       markCounted();
       countClick();
